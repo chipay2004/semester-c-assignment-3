@@ -1,0 +1,171 @@
+package bgu.spl.net.api;
+import java.lang.String;
+import java.util.concurrent.ConcurrentHashMap;
+import bgu.spl.net.impl.data.Database;
+import bgu.spl.net.impl.data.LoginStatus;
+import bgu.spl.net.srv.Connections;
+
+
+public class StompMessagingProtocolImpl implements StompMessagingProtocol<String>
+{   private int connectionId;
+    private Connections<String> connections;
+    private boolean shouldTerminate = false;
+    ConcurrentHashMap<String, String> lineByLine = new ConcurrentHashMap<>();
+    ConcurrentHashMap<Integer, String> channels; 
+
+    
+    @Override
+    public void start(int connectionId, Connections<String> connections) 
+    {
+        this.connectionId = connectionId;
+        this.connections = connections;
+        channels = new ConcurrentHashMap<>();
+    }
+
+    @Override
+    public void process(String message) 
+    {   
+        lineByLine.clear();
+        String command = getCommand(message);
+        readLineByLine(message.substring(message.indexOf("\n")));
+        switch (command) {
+            case Commands.ClientCommands.CONNECT:
+                handleConnect();
+                break;
+            case Commands.ClientCommands.SEND:
+                handleSend(message);
+                break;
+            case Commands.ClientCommands.SUBSCRIBE:
+                handleSubscribe(message);
+                break;
+            case Commands.ClientCommands.UNSUBSCRIBE:
+                handleUnsubscribe(message);
+                break;
+            case Commands.ClientCommands.DISCONNECT:
+                handleDisconnect(message);
+                break;
+            default:
+                break;
+        }
+
+    }
+
+    private void readLineByLine(String message) 
+    {
+        String[] lines = message.split("\n");
+        for(String line : lines)
+        {   String val = line.substring(line.indexOf(':')+1);
+            lineByLine.putIfAbsent(line.substring(0, line.indexOf(':')), val.trim()); // trim() will remove whitespaces
+        }
+
+    }
+
+    private String getCommand(String message) 
+    {
+        return message.substring(0, message.indexOf("\n"));
+    }
+
+    @Override
+    public boolean shouldTerminate() 
+    {   
+        return shouldTerminate;
+    }
+
+    private void handleConnect()
+    {
+        String toSend = "";
+        String username = lineByLine.get("login");
+        String password = lineByLine.get("passcode");
+        LoginStatus status = Database.getInstance().login(connectionId, username, password);
+        String receiptId = lineByLine.get("receipt");
+        
+        if(status == LoginStatus.ADDED_NEW_USER || 
+            status == LoginStatus.LOGGED_IN_SUCCESSFULLY)
+        {
+            toSend += Commands.ServerCommands.CONNECTED + "\n";
+            toSend += "version:1.2\n\n" + "\u0000";
+        }
+        else
+        {   
+            if(status == LoginStatus.WRONG_PASSWORD)
+                toSend = buildErrorMsg("wrong password", receiptId);
+            else if(status == LoginStatus.ALREADY_LOGGED_IN)
+                toSend =buildErrorMsg("already logged in", receiptId);  
+            else toSend = buildErrorMsg("already connected", receiptId);
+            shouldTerminate = true;
+            receiptId = null;
+        }
+        connections.send(connectionId, toSend);
+        sendReceipt(receiptId);
+    }
+    
+    private void handleSend(String msg)
+    {   String channelName = lineByLine.get("destination"); 
+        String receiptId = lineByLine.get("receipt"); 
+        if(!channels.contains(channelName)) 
+        {   
+            connections.send(connectionId, buildErrorMsg("This client is not subscribe to channel:" + channelName, receiptId));
+            receiptId = null;
+            shouldTerminate = true;
+        }
+        else 
+        {
+            try 
+            {   
+                String message = msg.substring(msg.indexOf("\n\n")+2, msg.indexOf("\u0000"));
+                connections.send(connectionId, message);
+                sendReceipt(receiptId);
+                
+            } catch (Exception e) 
+            {   shouldTerminate = true;
+                connections.send(connectionId, buildErrorMsg(e.getMessage(), receiptId));
+            }
+            
+        }
+    }
+
+    private void handleSubscribe(String msg)
+    {
+        String dst = lineByLine.get("destination");
+        String id = lineByLine.get("id");
+        String receiptId = lineByLine.get("receipt"); 
+        try 
+        {
+            connections.subscribe(dst, Integer.valueOf(id), connectionId);
+            channels.put(Integer.valueOf(id), dst);
+            sendReceipt(receiptId); 
+        } 
+        catch (Exception e) 
+        {
+            shouldTerminate = true;
+            connections.send(connectionId, buildErrorMsg(e.getMessage(), receiptId));
+        }
+        
+    }
+    private void handleUnsubscribe(String msg)
+    {
+
+    }
+    private void handleDisconnect(String msg)
+    {
+
+    }
+
+    private String buildErrorMsg(String msg, String receiptId)
+    {
+        String errorMsg = Commands.ServerCommands.ERROR+"\n";
+        if(receiptId != null) errorMsg+="receipt-id:" + receiptId + "\n";
+        errorMsg += "message:" + msg;
+        errorMsg += "\n\n\u0000";
+        return errorMsg;
+    }
+    private void sendReceipt(String receiptId)
+    {
+        if(receiptId != null)
+        {
+            String toSend = Commands.ServerCommands.RECEIPT +"\nreceipt-id:"+ receiptId;
+            toSend+="\n\n\u0000";
+            connections.send(connectionId, toSend);
+        }
+    }
+}

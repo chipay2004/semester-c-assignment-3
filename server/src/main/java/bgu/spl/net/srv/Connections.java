@@ -9,4 +9,7 @@ public interface Connections<T> {
     void send(String channel, T msg);
 
     void disconnect(int connectionId);
+
+    void subscribe(String channel, int subId, int connectionId);
+    boolean addConnectionHandler(int connectionId, ConnectionHandler<T> handler);
 }
