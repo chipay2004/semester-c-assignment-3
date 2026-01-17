@@ -91,5 +91,11 @@ public class ConnectionsImpl implements Connections <String> {
     {   
         addClientStringoChannel(connectionId,channel, subId);
     }
+    @Override
+    public void unsubscribe(String channel, int connectionId)
+    {
+        subscribeMap.get(channel).remove(connectionId);
+        eachSubscribeChannelsMap.get(connectionId).remove(channel);
+    }
 
 }

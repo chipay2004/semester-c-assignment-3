@@ -1,6 +1,5 @@
 package bgu.spl.net.srv;
 
-import java.io.IOException;
 
 public interface Connections<T> {
 
@@ -11,5 +10,6 @@ public interface Connections<T> {
     void disconnect(int connectionId);
 
     void subscribe(String channel, int subId, int connectionId);
+    void unsubscribe(String channel, int connectionId);
     boolean addConnectionHandler(int connectionId, ConnectionHandler<T> handler);
 }

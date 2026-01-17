@@ -144,11 +144,34 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
     }
     private void handleUnsubscribe(String msg)
     {
-
+        String id = lineByLine.get("id");
+        String receiptId = lineByLine.get("receipt"); 
+        try 
+        {
+            if(!channels.contains(id)) throw new IllegalArgumentException("Check subscription id please.");
+            channels.remove(Integer.valueOf(id));
+            connections.unsubscribe(channels.get(Integer.valueOf(id)), connectionId);
+            sendReceipt(receiptId); 
+        } 
+        catch (Exception e) 
+        {
+            shouldTerminate = true;
+            connections.send(connectionId, buildErrorMsg(e.getMessage(), receiptId));
+        }
     }
     private void handleDisconnect(String msg)
     {
-
+        String receiptId = lineByLine.get("receipt"); 
+        try 
+        {
+            connections.disconnect(connectionId);
+            sendReceipt(receiptId);
+        } 
+        catch (Exception e) 
+        {
+            shouldTerminate = true;
+            connections.send(connectionId, buildErrorMsg(e.getMessage(), receiptId));
+        }
     }
 
     private String buildErrorMsg(String msg, String receiptId)
