@@ -8,11 +8,14 @@ class User
 private:
     string userName;
     string password;
-    std::map<string, int> channels_subId;
 
 public:
 
-    User(); 
+    User(string username, string pass)
+    {
+        userName = username;
+        password = pass;
+    } 
 
 
 };
