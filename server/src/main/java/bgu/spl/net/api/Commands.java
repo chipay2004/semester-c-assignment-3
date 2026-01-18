@@ -13,9 +13,7 @@ public class Commands
     public class ServerCommands
     {
         public static final String CONNECTED = "CONNECTED";
-        public static final String SEND = "SEND";
         public static final String MESSAGE = "MESSAGE";
-        public static final String UNSUBSCRIBE = "UNSUBSCRIBE";
         public static final String RECEIPT = "RECEIPT";
         public static final String ERROR = "ERROR";
     }

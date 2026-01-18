@@ -88,9 +88,9 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
         else
         {   
             if(status == LoginStatus.WRONG_PASSWORD)
-                toSend = buildErrorMsg("wrong password", receiptId);
+                toSend = buildErrorMsg("Wrong password", receiptId);
             else if(status == LoginStatus.ALREADY_LOGGED_IN)
-                toSend =buildErrorMsg("already logged in", receiptId);  
+                toSend =buildErrorMsg("User already logged in", receiptId);  
             else toSend = buildErrorMsg("already connected", receiptId);
             shouldTerminate = true;
             receiptId = null;
