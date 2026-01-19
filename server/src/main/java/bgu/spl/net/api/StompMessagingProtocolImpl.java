@@ -36,13 +36,13 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
                 handleSend(message);
                 break;
             case Commands.ClientCommands.SUBSCRIBE:
-                handleSubscribe(message);
+                handleSubscribe();
                 break;
             case Commands.ClientCommands.UNSUBSCRIBE:
-                handleUnsubscribe(message);
+                handleUnsubscribe();
                 break;
             case Commands.ClientCommands.DISCONNECT:
-                handleDisconnect(message);
+                handleDisconnect();
                 break;
             default:
                 break;
@@ -54,15 +54,21 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
     {
         String[] lines = message.split("\n");
         for(String line : lines)
-        {   String val = line.substring(line.indexOf(':')+1);
-            lineByLine.putIfAbsent(line.substring(0, line.indexOf(':')), val.trim()); // trim() will remove whitespaces
+        {   if(line.isEmpty() || line.equals("\r")) break;
+            int colonIndex = line.indexOf(':');
+            if(colonIndex != -1)
+            {
+                String val = line.substring(colonIndex+1);
+                lineByLine.putIfAbsent(line.substring(0, colonIndex), val.trim()); // trim() will remove whitespaces
+            }
+            
         }
 
     }
 
     private String getCommand(String message) 
     {
-        return message.substring(0, message.indexOf("\n"));
+        return message.substring(0, message.indexOf("\n")).trim();
     }
 
     @Override
@@ -90,7 +96,7 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
             if(status == LoginStatus.WRONG_PASSWORD)
                 toSend = buildErrorMsg("Wrong password", receiptId);
             else if(status == LoginStatus.ALREADY_LOGGED_IN)
-                toSend =buildErrorMsg("User already logged in", receiptId);  
+                toSend = buildErrorMsg("User already logged in", receiptId);  
             else toSend = buildErrorMsg("already connected", receiptId);
             shouldTerminate = true;
             receiptId = null;
@@ -102,9 +108,10 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
     private void handleSend(String msg)
     {   String channelName = lineByLine.get("destination"); 
         String receiptId = lineByLine.get("receipt"); 
-        if(!channels.contains(channelName)) 
+        String fileName = lineByLine.get("filename");
+        if(!channels.containsValue(channelName))
         {   
-            connections.send(connectionId, buildErrorMsg("This client is not subscribe to channel:" + channelName, receiptId));
+            connections.send(connectionId, buildErrorMsg("This client is not subscribed to channel:" + channelName, receiptId));
             receiptId = null;
             shouldTerminate = true;
         }
@@ -112,8 +119,10 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
         {
             try 
             {   
-                String message = msg.substring(msg.indexOf("\n\n")+2, msg.indexOf("\u0000"));
-                connections.send(connectionId, message);
+                String message = extractBodyMsg(msg);
+                if(fileName != null)
+                    Database.getInstance().trackFileUpload(Database.getInstance().getUserName(connectionId),fileName , channelName);
+                connections.send(channelName, message);
                 sendReceipt(receiptId);
                 
             } catch (Exception e) 
@@ -124,11 +133,35 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
         }
     }
 
-    private void handleSubscribe(String msg)
+    
+
+    private String extractBodyMsg(String message) 
+    {
+        int blankLineIndex = message.indexOf("\n\n");
+        int separatorLength = 2;
+
+        if (blankLineIndex == -1) 
+        {
+            blankLineIndex = message.indexOf("\r\n\r\n");
+            separatorLength = 4;
+        }
+        if (blankLineIndex == -1) 
+            return "";
+
+        int bodyStart = blankLineIndex + separatorLength;
+        int nullPos = message.indexOf('\u0000', bodyStart);
+        if (nullPos != -1) return message.substring(bodyStart, nullPos);
+        else return message.substring(bodyStart);
+
+
+    }
+
+    private void handleSubscribe()
     {
         String dst = lineByLine.get("destination");
         String id = lineByLine.get("id");
         String receiptId = lineByLine.get("receipt"); 
+
         try 
         {
             connections.subscribe(dst, Integer.valueOf(id), connectionId);
@@ -142,15 +175,17 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
         }
         
     }
-    private void handleUnsubscribe(String msg)
+    private void handleUnsubscribe()
     {
         String id = lineByLine.get("id");
         String receiptId = lineByLine.get("receipt"); 
         try 
         {
-            if(!channels.contains(id)) throw new IllegalArgumentException("Check subscription id please.");
+            if(!channels.containsKey(Integer.valueOf(id))) throw new IllegalArgumentException("Check subscription id please.");
+            String channelName = channels.get(Integer.valueOf(id)); 
+            connections.unsubscribe(channelName, connectionId);
             channels.remove(Integer.valueOf(id));
-            connections.unsubscribe(channels.get(Integer.valueOf(id)), connectionId);
+
             sendReceipt(receiptId); 
         } 
         catch (Exception e) 
@@ -159,13 +194,14 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
             connections.send(connectionId, buildErrorMsg(e.getMessage(), receiptId));
         }
     }
-    private void handleDisconnect(String msg)
+    private void handleDisconnect()
     {
         String receiptId = lineByLine.get("receipt"); 
         try 
-        {
+        {   
             connections.disconnect(connectionId);
             sendReceipt(receiptId);
+            shouldTerminate = true;
         } 
         catch (Exception e) 
         {

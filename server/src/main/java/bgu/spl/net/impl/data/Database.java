@@ -6,18 +6,20 @@ import java.io.PrintWriter;
 import java.net.Socket;
 import java.util.concurrent.ConcurrentHashMap;
 
+
 public class Database {
 	private final ConcurrentHashMap<String, User> userMap;
 	private final ConcurrentHashMap<Integer, User> connectionsIdMap;
 	private final String sqlHost;
 	private final int sqlPort;
-
+	
 	private Database() {
 		userMap = new ConcurrentHashMap<>();
 		connectionsIdMap = new ConcurrentHashMap<>();
 		// SQL server connection details
 		this.sqlHost = "127.0.0.1";
 		this.sqlPort = 7778;
+
 	}
 
 	public static Database getInstance() {
@@ -73,7 +75,7 @@ public class Database {
 		if (addNewUserCase(connectionId, username, password)) {
 			// Log new user registration in SQL
 			String sql = String.format(
-				"INSERT INTO users (username, password, registration_date) VALUES ('%s', '%s', datetime('now'))",
+				"INSERT INTO USERS (username, password, registration_date) VALUES ('%s', '%s', datetime('now'))",
 				escapeSql(username), escapeSql(password)
 			);
 			executeSQL(sql);
@@ -93,7 +95,7 @@ public class Database {
 
 	private void logLogin(String username) {
 		String sql = String.format(
-			"INSERT INTO login_history (username, login_time) VALUES ('%s', datetime('now'))",
+			"INSERT INTO LOGINS (username, login_time) VALUES ('%s', datetime('now'))",
 			escapeSql(username)
 		);
 		executeSQL(sql);
@@ -134,9 +136,10 @@ public class Database {
 		if (user != null) {
 			// Log logout in SQL
 			String sql = String.format(
-				"UPDATE login_history SET logout_time=datetime('now') " +
-				"WHERE username='%s' AND logout_time IS NULL " +
-				"ORDER BY login_time DESC LIMIT 1",
+				"UPDATE logins SET logout_time=datetime('now') " +
+				"WHERE login_id = (SELECT login_id FROM LOGINS" +
+				"WHERE Username='%s' AND logout_time IS NULL " +
+				"ORDER BY login_time DESC LIMIT 1)",
 				escapeSql(user.name)
 			);
 			executeSQL(sql);
@@ -154,7 +157,7 @@ public class Database {
 	 */
 	public void trackFileUpload(String username, String filename, String gameChannel) {
 		String sql = String.format(
-			"INSERT INTO file_tracking (username, filename, upload_time, game_channel) " +
+			"INSERT INTO files (username, filename, upload_time, game_channel) " +
 			"VALUES ('%s', '%s', datetime('now'), '%s')",
 			escapeSql(username), escapeSql(filename), escapeSql(gameChannel)
 		);
@@ -170,75 +173,90 @@ public class Database {
 		System.out.println(repeat("=", 80));
 		
 		// List all users
-		System.out.println("\n1. REGISTERED USERS:");
-		System.out.println(repeat("-", 80));
-		String usersSQL = "SELECT username, registration_date FROM users ORDER BY registration_date";
-		String usersResult = executeSQL(usersSQL);
-		if (usersResult.startsWith("SUCCESS")) {
-			String[] parts = usersResult.split("\\|");
-			if (parts.length > 1) {
-				for (int i = 1; i < parts.length; i++) {
-					System.out.println("   " + parts[i]);
-				}
-			} else {
-				System.out.println("   No users registered");
-			}
-		}
-		
+		printListUsers();
 		// Login history for each user
-		System.out.println("\n2. LOGIN HISTORY:");
-		System.out.println(repeat("-", 80));
-		String loginSQL = "SELECT username, login_time, logout_time FROM login_history ORDER BY username, login_time DESC";
-		String loginResult = executeSQL(loginSQL);
-		if (loginResult.startsWith("SUCCESS")) {
-			String[] parts = loginResult.split("\\|");
-			if (parts.length > 1) {
-				String currentUser = "";
-				for (int i = 1; i < parts.length; i++) {
-					String[] fields = parts[i].replace("(", "").replace(")", "").replace("'", "").split(", ");
-					if (fields.length >= 3) {
-						if (!fields[0].equals(currentUser)) {
-							currentUser = fields[0];
-							System.out.println("\n   User: " + currentUser);
-						}
-						System.out.println("      Login:  " + fields[1]);
-						System.out.println("      Logout: " + (fields[2].equals("None") ? "Still logged in" : fields[2]));
-					}
-				}
-			} else {
-				System.out.println("   No login history");
-			}
-		}
-		
+		printLoginHistory();
 		// File uploads for each user
-		System.out.println("\n3. FILE UPLOADS:");
-		System.out.println(repeat("-", 80));
-		String filesSQL = "SELECT username, filename, upload_time, game_channel FROM file_tracking ORDER BY username, upload_time DESC";
-		String filesResult = executeSQL(filesSQL);
-		if (filesResult.startsWith("SUCCESS")) {
-			String[] parts = filesResult.split("\\|");
-			if (parts.length > 1) {
-				String currentUser = "";
-				for (int i = 1; i < parts.length; i++) {
-					String[] fields = parts[i].replace("(", "").replace(")", "").replace("'", "").split(", ");
-					if (fields.length >= 4) {
-						if (!fields[0].equals(currentUser)) {
-							currentUser = fields[0];
-							System.out.println("\n   User: " + currentUser);
-						}
-						System.out.println("      File: " + fields[1]);
-						System.out.println("      Time: " + fields[2]);
-						System.out.println("      Game: " + fields[3]);
-						System.out.println();
-					}
-				}
-			} else {
-				System.out.println("   No files uploaded");
-			}
-		}
+		printFileUploads();
 		
 	System.out.println(repeat("=", 80));
 }
+
+private void printListUsers() 
+{
+	System.out.println("\n1. REGISTERED USERS:");
+	System.out.println(repeat("-", 80));
+	String usersSQL = "SELECT username, registration_date FROM users ORDER BY registration_date";
+	String usersResult = executeSQL(usersSQL);
+	if (!usersResult.startsWith("ERROR") && !usersResult.isEmpty()) {
+        String[] rows = usersResult.split("\n");        
+        for (String row : rows) {
+            String[] row_col = row.split("\\|");
+            if (row_col.length >= 2) {
+                System.out.println("username: " + row_col[0] + "||Registration Date: " + row_col[1]);
+            }
+        }
+    } else if (usersResult.isEmpty()) {
+        System.out.println("No users registered in the system.");
+    } else {
+        System.out.println("Error fetching users: " + usersResult);
+    }
+	
+}
+
+private void printFileUploads() 
+{
+	System.out.println("\n3. FILE UPLOADS:");
+	System.out.println(repeat("-", 80));
+	String filesSQL = "SELECT username, filename, upload_time, game_channel FROM files ORDER BY username, upload_time DESC";
+	String filesResult = executeSQL(filesSQL);
+	if (!filesResult.startsWith("ERROR") && filesResult != "") {
+		String[] rows = filesResult.split("\n");
+		for(String row : rows)
+		{
+			String[] row_col = row.split("\\|");
+			if (row_col.length >= 4) 
+			{
+				System.out.println("User: " + row_col[0] + "||File: " + row_col[1] + "||Time: " + row_col[2] + "||Game: " + row_col[3]);
+			}
+
+		}
+	}	
+	else if (filesResult == "") {
+        System.out.println("No login history records found in database.");
+    } else {
+        System.out.println("Error fetching history: " + filesResult);
+    }
+}
+
+
+private void printLoginHistory() 
+{
+	System.out.println("\n2. LOGIN HISTORY:");
+	System.out.println(repeat("-", 80));
+	String loginSQL = "SELECT username, login_time, logout_time FROM LOGINS ORDER BY username, login_time DESC";
+	String loginResult = executeSQL(loginSQL);
+	if (!loginResult.startsWith("ERROR") && loginResult != "") {
+		String[] rows = loginResult.split("\n");
+		for(String row : rows)
+		{
+			String[] row_col = row.split("\\|");
+			if(row_col.length >= 3)
+			{
+				System.out.print("Username: "+ row_col[0] + "||" + "Last login time: " + row_col[1]);
+				if(row_col[2].equals("None")) System.out.println("||Still logged in.");
+				else System.out.println("||Logout time: " + row_col[2]); 
+			}
+
+		}
+	}	
+	else if (loginResult == "") {
+        System.out.println("No login history records found in database.");
+    } else {
+        System.out.println("Error fetching history: " + loginResult);
+    }
+}
+
 
 private String repeat(String str, int times) {
 	StringBuilder sb = new StringBuilder();
@@ -250,4 +268,11 @@ private String repeat(String str, int times) {
 
 private static class Instance {
 	static Database instance = new Database();
+}
+
+public String getUserName(int connectionId) 
+{
+	User user = connectionsIdMap.get(connectionId);
+	if (user == null) return null;
+	return user.name;
 }}

@@ -7,6 +7,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import bgu.spl.net.api.Commands;
+import bgu.spl.net.impl.data.Database;
 import bgu.spl.net.srv.ConnectionHandler;
 import bgu.spl.net.srv.Connections;
 
@@ -34,7 +35,7 @@ public class ConnectionsImpl implements Connections <String> {
     }
 
     public void addClientStringoChannel(int connectionId, String channel, int subId)
-    {   if(!subscribeMap.contains(channel)) throw new IllegalArgumentException("There is no such a channel");;
+    {   //if(!subscribeMap.containsKey(channel)) throw new IllegalArgumentException("There is no such a channel");; -- check
         subscribeMap.computeIfAbsent(channel, lamb -> new ConcurrentHashMap<>()).put(connectionId, subId);
         addChannelStringoClient(connectionId, channel);
         
@@ -64,7 +65,8 @@ public class ConnectionsImpl implements Connections <String> {
             int subId = entry.getValue() ;
             msgToSend += "subscription:" + subId + "\n";
             msgToSend += "message-id:" + messageId + "\n";
-            msgToSend += msg + "\n\n\u0000";
+            msgToSend += "destination:" + channel + "\n\n";
+            msgToSend += msg + "\n\u0000";
             send(entry.getKey(), msgToSend); // to-do check if exception is needed in case that the send() has failed
         }
     }
@@ -72,6 +74,7 @@ public class ConnectionsImpl implements Connections <String> {
     @Override
     public void disconnect(int connectionId) 
     {
+        
         connectionHandlerMap.remove(Integer.valueOf(connectionId));
         CopyOnWriteArrayList<String> channels = eachSubscribeChannelsMap.get(connectionId);
         if(channels == null) return;
@@ -80,6 +83,7 @@ public class ConnectionsImpl implements Connections <String> {
             subscribeMap.get(currChannel).remove(Integer.valueOf(connectionId));
         }
         eachSubscribeChannelsMap.remove(connectionId);
+        Database.getInstance().logout(connectionId);
     }
     private boolean isExist(int connectionId)
     {
