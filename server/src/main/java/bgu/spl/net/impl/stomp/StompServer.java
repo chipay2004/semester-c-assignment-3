@@ -10,7 +10,11 @@ public class StompServer
 
     public static void main(String[] args) 
     {
-        
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+        System.out.println("\nServer is shutting down... generating final report:");
+        Database.getInstance().printReport();
+        })); 
+
         if(args[1].equals("reactor"))
         {
             Server.reactor(Runtime.getRuntime().availableProcessors(),

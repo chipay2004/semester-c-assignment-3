@@ -59,7 +59,7 @@ public class BlockingConnectionHandler<T> implements Runnable, ConnectionHandler
     public void send(T msg) 
     {   try 
         {   if (msg != null) 
-            {
+            {   
                 byte[] messageToSend = encdec.encode(msg);
                 out.write(messageToSend);
                 out.flush();

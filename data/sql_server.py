@@ -36,7 +36,8 @@ def init_database():
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS users (
             username TEXT PRIMARY KEY,
-            password TEXT NOT NULL
+            password TEXT NOT NULL,
+            registration_date TEXT
         )
     """)
     cursor.execute("""

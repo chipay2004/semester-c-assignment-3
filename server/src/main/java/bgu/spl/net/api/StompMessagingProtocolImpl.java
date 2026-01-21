@@ -89,7 +89,7 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
         String receiptId = lineByLine.get("receipt");
         
         if (username == null || password == null) {
-        String error = buildErrorMsg("Malformed CONNECT frame: missing login or passcode", receiptId);
+        String error = buildErrorMsg("CONNECT frame: missing login or passcode", receiptId);
         connections.send(connectionId, error);
         shouldTerminate = true; 
         return;
@@ -132,6 +132,7 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
                 String message = extractBodyMsg(msg);
                 if(fileName != null)
                     Database.getInstance().trackFileUpload(Database.getInstance().getUserName(connectionId),fileName , channelName);
+                
                 connections.send(channelName, message);
                 sendReceipt(receiptId);
                 
@@ -209,8 +210,8 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
         String receiptId = lineByLine.get("receipt"); 
         try 
         {   
-            connections.disconnect(connectionId);
             sendReceipt(receiptId);
+            connections.disconnect(connectionId);
             shouldTerminate = true;
         } 
         catch (Exception e) 
@@ -229,7 +230,7 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
         return errorMsg;
     }
     private void sendReceipt(String receiptId)
-    {
+    {   
         if(receiptId != null)
         {
             String toSend = Commands.ServerCommands.RECEIPT +"\nreceipt-id:"+ receiptId;

@@ -35,7 +35,7 @@ public class ConnectionsImpl implements Connections <String> {
     }
 
     public void addClientStringoChannel(int connectionId, String channel, int subId)
-    {   //if(!subscribeMap.containsKey(channel)) throw new IllegalArgumentException("There is no such a channel");; -- check
+    {   
         subscribeMap.computeIfAbsent(channel, lamb -> new ConcurrentHashMap<>()).put(connectionId, subId);
         addChannelStringoClient(connectionId, channel);
         
@@ -67,7 +67,7 @@ public class ConnectionsImpl implements Connections <String> {
             msgToSend += "message-id:" + messageId + "\n";
             msgToSend += "destination:" + channel + "\n\n";
             msgToSend += msg + "\n\u0000";
-            send(entry.getKey(), msgToSend); // to-do check if exception is needed in case that the send() has failed
+            send(entry.getKey(), msgToSend); 
         }
     }
 
@@ -77,13 +77,14 @@ public class ConnectionsImpl implements Connections <String> {
         
         connectionHandlerMap.remove(Integer.valueOf(connectionId));
         CopyOnWriteArrayList<String> channels = eachSubscribeChannelsMap.get(connectionId);
+        Database.getInstance().logout(connectionId);
         if(channels == null) return;
         for(String currChannel : channels)
         {
             subscribeMap.get(currChannel).remove(Integer.valueOf(connectionId));
         }
         eachSubscribeChannelsMap.remove(connectionId);
-        Database.getInstance().logout(connectionId);
+        
     }
     private boolean isExist(int connectionId)
     {

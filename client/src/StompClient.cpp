@@ -21,11 +21,11 @@ void socketListener(ConnectionHandler* handler, StompProtocol* protocol) {
         // loop logic depends on specific ConnectionHandler implementation.
         // We will assume getLine works for the basic text protocol.
         
-        if (!handler->getLine(answer)) {
+        if (!handler->getFrameAscii(answer, '\0')) { 
             std::cout << "Disconnected. Exiting...\n" << std::endl;
             break;
         }
-
+        
         // Remove the delimiter if the handler adds one (like \n)
         // But STOMP frames might be multi-line.
         // NOTE: Standard Stomp frames end with '\0'.

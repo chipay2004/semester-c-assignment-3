@@ -72,8 +72,18 @@ public class Database {
 		if (connectionsIdMap.containsKey(connectionId)) {
 			return LoginStatus.CLIENT_ALREADY_CONNECTED;
 		}
-		if (addNewUserCase(connectionId, username, password)) {
-			// Log new user registration in SQL
+
+		if(checkIfExistInDatabase(connectionId,  username,  password))
+		{
+			LoginStatus status = userExistsCase(connectionId, username, password);
+			if (status == LoginStatus.LOGGED_IN_SUCCESSFULLY) {
+				// Log successful login in SQL
+				logLogin(username);
+			}
+			return status;
+		}
+		else
+		{
 			String sql = String.format(
 				"INSERT INTO USERS (username, password, registration_date) VALUES ('%s', '%s', datetime('now'))",
 				escapeSql(username), escapeSql(password)
@@ -83,14 +93,29 @@ public class Database {
 			// Log login
 			logLogin(username);
 			return LoginStatus.ADDED_NEW_USER;
-		} else {
-			LoginStatus status = userExistsCase(connectionId, username, password);
-			if (status == LoginStatus.LOGGED_IN_SUCCESSFULLY) {
-				// Log successful login in SQL
-				logLogin(username);
-			}
-			return status;
 		}
+
+		
+	}
+
+	private boolean checkIfExistInDatabase(int connectionId, String username, String password) {
+		synchronized (userMap) {
+		if (userMap.containsKey(username)) {
+            return true;
+        }
+        else{
+            
+            String query = String.format("SELECT password FROM users WHERE username='%s'", escapeSql(username));
+            String result = executeSQL(query);
+            if (!result.isEmpty() && !result.startsWith("ERROR")) {
+                User user = new User(connectionId, username, result.trim());
+                userMap.put(username, user); 
+				return true;
+            }
+			
+        }
+    	}
+		return false;
 	}
 
 	private void logLogin(String username) {
@@ -137,8 +162,8 @@ public class Database {
 			// Log logout in SQL
 			String sql = String.format(
 				"UPDATE logins SET logout_time=datetime('now') " +
-				"WHERE login_id = (SELECT login_id FROM LOGINS" +
-				"WHERE Username='%s' AND logout_time IS NULL " +
+				"WHERE login_id = (SELECT login_id FROM LOGINS " +
+				"WHERE Username='%s' " +
 				"ORDER BY login_time DESC LIMIT 1)",
 				escapeSql(user.name)
 			);
