@@ -22,6 +22,7 @@
 /workspaces/assignment-3/server/src/main/java/bgu/spl/net/impl/rci/RemoteCommandInvocationProtocol.java
 /workspaces/assignment-3/server/src/main/java/bgu/spl/net/srv/NonBlockingConnectionHandler.java
 /workspaces/assignment-3/server/src/main/java/bgu/spl/net/srv/Server.java
+/workspaces/assignment-3/server/src/main/java/bgu/spl/net/api/Commands.java
 /workspaces/assignment-3/server/src/main/java/bgu/spl/net/impl/rci/Command.java
 /workspaces/assignment-3/server/src/main/java/bgu/spl/net/impl/echo/LineMessageEncoderDecoder.java
 /workspaces/assignment-3/server/src/main/java/bgu/spl/net/impl/rci/RCIClient.java

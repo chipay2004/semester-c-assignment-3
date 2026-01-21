@@ -52,17 +52,20 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
 
     private void readLineByLine(String message) 
     {
-        String[] lines = message.split("\n");
-        for(String line : lines)
-        {   if(line.isEmpty() || line.equals("\r")) break;
-            int colonIndex = line.indexOf(':');
-            if(colonIndex != -1)
-            {
-                String val = line.substring(colonIndex+1);
-                lineByLine.putIfAbsent(line.substring(0, colonIndex), val.trim()); // trim() will remove whitespaces
-            }
-            
+    String[] lines = message.split("\n");
+    for(String line : lines)
+    {   
+        
+        if(line.isEmpty() || line.equals("\r")) continue;
+        
+        int colonIndex = line.indexOf(':');
+        if(colonIndex != -1)
+        {
+            String key = line.substring(0, colonIndex).trim(); 
+            String val = line.substring(colonIndex + 1).trim();
+            lineByLine.putIfAbsent(key, val);
         }
+    }
 
     }
 
@@ -85,6 +88,13 @@ public class StompMessagingProtocolImpl implements StompMessagingProtocol<String
         LoginStatus status = Database.getInstance().login(connectionId, username, password);
         String receiptId = lineByLine.get("receipt");
         
+        if (username == null || password == null) {
+        String error = buildErrorMsg("Malformed CONNECT frame: missing login or passcode", receiptId);
+        connections.send(connectionId, error);
+        shouldTerminate = true; 
+        return;
+        }
+
         if(status == LoginStatus.ADDED_NEW_USER || 
             status == LoginStatus.LOGGED_IN_SUCCESSFULLY)
         {

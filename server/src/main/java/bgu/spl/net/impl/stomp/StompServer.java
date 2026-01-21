@@ -27,7 +27,7 @@ public class StompServer
         else throw new IllegalArgumentException("check args");
 
         Database.getInstance().printReport();
-
+        
 
     }
 }

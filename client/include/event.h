@@ -44,6 +44,9 @@ struct names_and_events {
     std::string team_a_name;
     std::string team_b_name;
     std::vector<Event> events;
+    names_and_events() : team_a_name(""), team_b_name(""), events() {}
+    names_and_events(std::string a_name, std::string b_name, std::vector<Event> evs)
+        : team_a_name(a_name), team_b_name(b_name), events(evs) {}
 };
 
 // function that parses the json file and returns a names_and_events object
