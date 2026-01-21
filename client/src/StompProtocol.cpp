@@ -48,10 +48,9 @@ std::string StompProtocol::processKeyboardCommand(const std::string& commandLine
         return frame;
     }
 
-    // ==========================================================
     // 2. JOIN
-    // ==========================================================
-   else if (command == "join") {
+
+    else if (command == "join") {
         std::string gameName;
         ss >> gameName;
         std::lock_guard<std::mutex> locker(lock);
@@ -74,9 +73,9 @@ std::string StompProtocol::processKeyboardCommand(const std::string& commandLine
         return frame;
     }
 
-    // ==========================================================
+   
     // 3. EXIT
-    // ==========================================================
+    
     else if (command == "exit") {
         std::string gameName;
         ss >> gameName;
@@ -103,46 +102,32 @@ std::string StompProtocol::processKeyboardCommand(const std::string& commandLine
         return frame;
     }
 
-    // ==========================================================
+    
     // 4. REPORT
-    // ==========================================================
+    
     else if (command == "report") {
         std::string jsonFile;
         ss >> jsonFile;
 
         names_and_events parsedData;
         try {
-            parsedData = parseEventsFile(jsonFile); // Function from event.h
+            parsedData = parseEventsFile(jsonFile);
         } catch (...) {
             std::cout << "Error: Could not parse file " << jsonFile << std::endl;
             return "";
         }
 
         std::string gameName = parsedData.team_a_name + "_" + parsedData.team_b_name;
-
-        // 2. Iterate through events and build frames
-        std::string totalFrames = ""; // We will concatenate all frames here
+        std::string totalFrames = "";
 
         for (const Event& event : parsedData.events) {
-            // A. Store event in history (Crucial for Summary command later!)
             eventsHistory[gameName][currentUser].push_back(event);
-
-            // B. Build the SEND frame
-            // Format:
-            // SEND
-            // destination:/{game_name}
-            //
-            // user:{current_user}
-            // team a:{team_a}
-            // ... (body) ...
-            // ^@
 
             std::string frame = std::string(CLIENT_SEND) + "\n";
             frame += "destination:/" + gameName + "\n";
             frame += "filename:" + jsonFile + "\n";
-            frame += "\n"; // End of headers
+            frame += "\n";
             
-            // Body Construction
             frame += "user:" + currentUser + "\n";
             frame += "team a:" + parsedData.team_a_name + "\n";
             frame += "team b:" + parsedData.team_b_name + "\n";
@@ -166,19 +151,17 @@ std::string StompProtocol::processKeyboardCommand(const std::string& commandLine
             
             frame += "description:\n" + event.get_discription() + "\n";
             
-            // End of Frame
             frame += '\0';
 
-            // Add this frame to our big "batch" string
             totalFrames += frame;
         }
 
         return totalFrames;
     }
 
-    // ==========================================================
+    
     // 5. LOGOUT
-    // ==========================================================
+    
     else if (command == "logout") {
         std::lock_guard<std::mutex> locker(lock);
         int receiptId = receiptIdGlobalCounter;
@@ -194,41 +177,35 @@ std::string StompProtocol::processKeyboardCommand(const std::string& commandLine
         return frame;
     }
 
-    // ==========================================================
+    
     // 6. SUMMARY
-    // ==========================================================
+    
     else if (command == "summary") {
         std::string gameName, user, file;
         ss >> gameName >> user >> file;
 
-        // Check if we have records
         if (eventsHistory.count(gameName) == 0 || eventsHistory[gameName].count(user) == 0) {
             std::cout << "Error: No events found for user " << user << " in game " << gameName << std::endl;
             return "";
         }
 
-        // 1. Create a COPY of the vector (Must NOT be const so we can sort it)
         std::vector<Event> sortedEvents = eventsHistory[gameName][user];
 
-        // 2. Sort the COPY
         std::sort(sortedEvents.begin(), sortedEvents.end(), [](const Event& a, const Event& b) {
-            // Helper to check if "before halftime" is true
             bool aBefore = (a.get_game_updates().count("before halftime") && a.get_game_updates().at("before halftime") == "true");
             bool bBefore = (b.get_game_updates().count("before halftime") && b.get_game_updates().at("before halftime") == "true");
 
             if (aBefore != bBefore) {
-                return aBefore; // True (1st half) comes before False (2nd half)
+                return aBefore;
             }
-            return a.get_time() < b.get_time(); // Otherwise, sort by time
+            return a.get_time() < b.get_time();
         });
 
-        // 3. Prepare Stats containers
         std::map<std::string, std::string> gameStats;
         std::map<std::string, std::string> teamAStats;
         std::map<std::string, std::string> teamBStats;
         std::vector<std::string> eventReports;
 
-        // 4. Get Team Names (Safe check)
         std::string teamA = "Team A";
         std::string teamB = "Team B";
         if (!sortedEvents.empty()) {
@@ -236,18 +213,15 @@ std::string StompProtocol::processKeyboardCommand(const std::string& commandLine
             teamB = sortedEvents[0].get_team_b_name();
         }
 
-        // 5. Process events in CHRONOLOGICAL order (Latest stats overwrite old ones)
         for (const Event& event : sortedEvents) {
              for (auto const& [key, val] : event.get_game_updates()) gameStats[key] = val;
              for (auto const& [key, val] : event.get_team_a_updates()) teamAStats[key] = val;
              for (auto const& [key, val] : event.get_team_b_updates()) teamBStats[key] = val;
              
-             // Format: {time} - {name}: {description}
              std::string reportLine = std::to_string(event.get_time()) + " - " + event.get_name() + ":\n" + event.get_discription() + "\n";
              eventReports.push_back(reportLine);
         }
 
-        // 6. Write to file
         std::ofstream summaryFile(file);
         if (!summaryFile.is_open()) {
              std::cout << "Error: Could not open file " << file << std::endl;
@@ -282,7 +256,6 @@ bool StompProtocol::processServerResponse(std::string& serverFrame) {
     std::string command;
     ss >> command; 
 
-    // 1. Consume the newline after the command
     std::string dummy;
     std::getline(ss, dummy); 
 
@@ -303,18 +276,16 @@ bool StompProtocol::processServerResponse(std::string& serverFrame) {
         int receiptId = -1;
 
         while (std::getline(ss, header)) {
-            // 2. Clean up invisible characters (Critical Fix)
             if (header.size() > 0 && header.back() == '\r') {
                 header.pop_back();
             }
 
-            // 3. Stop if we hit the empty line
             if (header.empty()) {
                 break;
             }
 
             if (header.find("receipt-id:") == 0) {
-                std::string idStr = header.substr(11); // Length of "receipt-id:"
+                std::string idStr = header.substr(11);
                 try {
                     receiptId = std::stoi(idStr);
                 } catch (...) {
@@ -325,10 +296,7 @@ bool StompProtocol::processServerResponse(std::string& serverFrame) {
 
         if (receiptId != -1 && receiptIdToAction.count(receiptId)) {
             std::string action = receiptIdToAction[receiptId];
-            
-            // This is the Client Confirmation Print
-            
-
+     
             if (action == "logout") {
                 shouldTerminateFlag = true;
                 isConnected = false;
@@ -347,7 +315,6 @@ bool StompProtocol::processServerResponse(std::string& serverFrame) {
         std::string gameName;
         std::string body;
         
-        // Parse Headers
         while (std::getline(ss, header)) {
              if (header.size() > 0 && header.back() == '\r') header.pop_back();
              if (header.empty()) break;
@@ -357,7 +324,6 @@ bool StompProtocol::processServerResponse(std::string& serverFrame) {
              }
         }
 
-        // Parse Body
         std::string line;
         while (std::getline(ss, line)) {
             if (line.size() > 0 && line.back() == '\r') line.pop_back();
